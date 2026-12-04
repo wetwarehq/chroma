@@ -10,7 +10,7 @@ Subcommands:
   audit         Audit image/video pixels, motion, and VUI against `rules.fol` (Evidence v2).
   grade         Convert BT.709 SDR video via linear light into BT.2020 HLG + SDR sibling.
   compare       Compare two authenticated Evidence records without re-running producers.
-  build-ledger  Build a conservative Reconstruction Obligation Ledger from an Evidence bundle.
+  steer         Reduce an image to one steering line for a text-to-image engine.
 """
 from __future__ import annotations
 
@@ -443,10 +443,12 @@ def _analyze_image(img: Image.Image) -> dict[str, Any]:
     n = len(px)
     sats, ys, lm_diffs, s_vals = [], [], [], []
     hi_sat = blue_band = warm_band = chromatic = 0
+    vals = []
     for r8, g8, b8 in px:
         r, g, b = r8 / 255.0, g8 / 255.0, b8 / 255.0
         h, s, v = colorsys.rgb_to_hsv(r, g, b)
         sats.append(s)
+        vals.append(v)
         if s > 0.50:
             hi_sat += 1
         if s > 0.25 and v > 0.15:
@@ -462,6 +464,7 @@ def _analyze_image(img: Image.Image) -> dict[str, Any]:
         lm_diffs.append(l_val - m_val)
         s_vals.append(s_val)
     ys.sort()
+    vals.sort()
     lm_diffs.sort()
     chrom_denom = chromatic or 1
     return {
@@ -469,11 +472,87 @@ def _analyze_image(img: Image.Image) -> dict[str, Any]:
         "hi_sat_pct": round(100.0 * hi_sat / n, 2),
         "mean_Y": round(sum(ys) / n, 4),
         "p95_Y": round(ys[int(0.95 * (n - 1))], 4),
+        "mean_V": round(sum(vals) / n, 4),
+        "p95_V": round(vals[int(0.95 * (n - 1))], 4),
         "lm_span_p5_p95": round(lm_diffs[int(0.95 * (n - 1))] - lm_diffs[int(0.05 * (n - 1))], 4),
         "mean_S": round(sum(s_vals) / n, 4),
         "melanopic_hue_pct": round(100.0 * blue_band / chrom_denom, 2),
         "warm_hue_pct": round(100.0 * warm_band / chrom_denom, 2),
         "rgb_flat": [c for rgb in px for c in rgb],
+    }
+
+
+def steer(path: Path, limit: int = 140) -> dict[str, Any]:
+    """Reduce an image to one steering line for a text-to-image engine.
+
+    The line names only what changes the next image: the light, the two opposing
+    color bands, and how saturated the frame is. 140 characters is the whole
+    budget, so nothing else is said.
+    """
+    art = sniff_artifact(path)
+    if art["media_kind"] != "image":
+        raise ChromaError(
+            "unsupported_target",
+            "unsupported_target",
+            f"steer reads an image, and {path} is {art['container_magic']}.",
+            "Pass a PNG, JPEG, or WebP still, or grade the clip with `chroma.py grade`.",
+            details=art,
+        )
+    m = _analyze_image(Image.open(path))
+
+    if m["mean_V"] < 0.30:
+        light = "dim light, crushed shadows"
+    elif m["p95_V"] > 0.85 and m["mean_V"] > 0.45:
+        light = "hard sun, bright midtones, white highlights"
+    elif m["mean_V"] > 0.45:
+        light = "bright and evenly lit"
+    else:
+        light = "low light, no highlights"
+
+    # The two bands are named only when each holds a real share of the frame,
+    # so a one-color image is not described as an opposition it does not have.
+    bands = []
+    if m["melanopic_hue_pct"] >= 15.0:
+        bands.append("electric cyan and azure")
+    if m["warm_hue_pct"] >= 15.0:
+        bands.append("crimson and orange")
+    if len(bands) == 2:
+        color = f"{bands[1]} against {bands[0]}"
+    elif len(bands) == 1:
+        color = f"{bands[0]} throughout"
+    elif m["mean_sat"] < 0.15:
+        color = "near gray, almost no color"
+    else:
+        color = "muted mixed color"
+
+    if m["hi_sat_pct"] >= 60.0:
+        grade = "fully saturated"
+    elif m["hi_sat_pct"] >= 30.0:
+        grade = "saturated"
+    else:
+        grade = "desaturated"
+
+    line = f"{light}, {color}, {grade}"
+    if len(line) > limit:
+        raise ChromaError(
+            "execution_failure",
+            "execution_failure",
+            f"Steering line is {len(line)} characters, over the {limit} limit.",
+            "Lower the limit only if the template still fits.",
+            details={"line": line, "length": len(line)},
+        )
+    return {
+        "line": line,
+        "chars": len(line),
+        "limit": limit,
+        "measured": {
+            "mean_Y": m["mean_Y"],
+            "mean_V": m["mean_V"],
+            "p95_V": m["p95_V"],
+            "hi_sat_pct": m["hi_sat_pct"],
+            "melanopic_hue_pct": m["melanopic_hue_pct"],
+            "warm_hue_pct": m["warm_hue_pct"],
+        },
     }
 
 
@@ -1003,6 +1082,10 @@ def main(argv: list[str] | None = None) -> int:
     p_led = sub.add_parser("build-ledger", help="Build a conservative Reconstruction Obligation Ledger")
     p_led.add_argument("bundle", type=Path)
 
+    p_steer = sub.add_parser("steer", help="Reduce an image to one text-to-image steering line")
+    p_steer.add_argument("path", type=Path)
+    p_steer.add_argument("--limit", type=int, default=140)
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "palette":
@@ -1032,6 +1115,10 @@ def main(argv: list[str] | None = None) -> int:
             bundle = json.loads(args.bundle.read_text(encoding="utf-8"))
             ledger = build_obligation_ledger(bundle)
             print(json.dumps(ledger, indent=2))
+            return 0
+        if args.cmd == "steer":
+            out = steer(args.path, limit=args.limit)
+            print(out["line"])
             return 0
         return 1
     except ChromaError as e:

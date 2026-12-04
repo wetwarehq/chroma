@@ -54,6 +54,24 @@ the full record to `--evidence-output`. Keep that file. `compare` and
 .venv/bin/python scripts/chroma.py compare baseline_ev.json audit_ev.json
 ```
 
+## Steer the next image
+
+`steer` reads one still and prints a single line, 140 characters at most, naming
+the light, the two opposing color bands, and the saturation. That is the whole
+of what the grade changes, so that is the whole of what the line says. Paste it
+ahead of your own subject.
+
+```bash
+.venv/bin/python scripts/chroma.py steer frame.png
+```
+
+```text
+hard sun, bright midtones, white highlights, crimson and orange against electric cyan and azure, fully saturated
+```
+
+A frame with one band names one band. A gray frame says so. `--limit` lowers the
+cap, and the command refuses rather than truncating mid-word.
+
 ## What each file is for
 
 | File | Read it to |
