@@ -1,6 +1,6 @@
 ---
 name: chroma
-description: Use when reverse-engineering, auditing, or grading HDR color reels.
+description: Use when auditing or grading HDR reels. REA + Janeway.
 version: 2.0.0
 author: wetwarehq
 license: MIT
@@ -17,7 +17,9 @@ metadata:
 
 # /chroma — Reverse-Engineered Color-Theoretic Reel Engram
 
-Uses the [`reverse-engineer-anything` (`morluto/rea`)](https://github.com/morluto/rea) evidence-first frame to reverse-engineer, audit, grade, and verify short-form HDR color-salience reels (`@hi_personality` technique) under a Z3-verified First-Order Logic specification (`rules.fol`).
+Uses the [`reverse-engineer-anything` (`morluto/rea`)](https://github.com/morluto/rea) evidence-first frame and [`wetwareorg/janeway`](https://github.com/wetwareorg/janeway) Protocol 2 falsification membrane to reverse-engineer, audit, grade, and verify short-form HDR color-salience reels (`@hi_personality` technique) under a Z3-verified First-Order Logic specification (`rules.fol`).
+
+## When to Use
 
 Use `/chroma` when a claim about a reel depends on **shipped media bytes** (container magic, VUI color tags, pixel/LMS distributions, optical-flow deltas) or a **graded reconstruction** — never infer HDR status, opponent contrast, or platform transcode preservation from filenames, screenshots, or visual guesses.
 
