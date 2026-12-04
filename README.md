@@ -1,45 +1,88 @@
 # chroma
 
-An executable **engram** distilling **Dopamine Amplification of Reels Using Color Theory** (observed on [`@hi_personality`](https://x.com/hi_personality) and grounded in subcortical striato-thalamic visual neuroscience), framed under [`reverse-engineer-anything` (`morluto/rea`)](https://github.com/morluto/rea) and bounded by [`wetwareorg/janeway`](https://github.com/wetwareorg/janeway):
+Grade a reel so its color does the work: opponent contrast the LGN answers to, a
+melanopic band the pulvinar answers to, and motion the colliculus passes to the
+striatum. Then prove the file you shipped is the file you graded.
 
-1. **[`MINSPEC.md`](MINSPEC.md)** — the reduction: 6 definitions and 17 rules, with the 60 candidate rules they already imply recorded in [`reduce.txt`](reduce.txt).
-2. **[`SKILL.md`](SKILL.md) + `references/`** — REA-framed Hermes Agent skill (`evidence-workflows.md`, `obligation-ledgers.md`, `hdr-container-and-vui.md`, `janeway-membrane.md`).
-3. **[`TECHNIQUE.md`](TECHNIQUE.md)** — SHA-256-bound empirical measurements across 5 `@hi_personality` keyframes, ITU-R BT.2408 HLG and X `X-Qaptuur` transcode analysis, sRGB to HPE-LMS color targets, and the residual unknowns.
-4. **[`rules.fol`](rules.fol) + [`check.py`](check.py)** — the minspec in janeway's FOL grammar, 6 definitions and 17 rules, verified by Z3 (`python3 check.py --reduce` re-derives the 60 rejected candidates into [`reduce.txt`](reduce.txt)). Last run: [`check.txt`](check.txt).
-5. **[`janeway/membrane.py`](janeway/membrane.py) + [`janeway/SPEC.md`](janeway/SPEC.md)** — Janeway Protocol 2 falsification membrane running every executable attack in `janeway/checks/` across `real`, `again`, empty `sham`, and 6 named single-operator mutants of `scripts/chroma.py`, sealed into hash-chained `janeway/trace.txt`.
-6. **[`scripts/chroma.py`](scripts/chroma.py)** — first-principles CLI emitting SHA-256-authenticated `evidence_format: 2` records (`palette`, `probe`, `audit`, `grade`, `compare`, `build-ledger`) and structured REA error contracts.
+The technique comes from [`@hi_personality`](https://x.com/hi_personality). The
+rules are checked by [Z3](MINSPEC.md), the evidence follows
+[`morluto/rea`](https://github.com/morluto/rea), and the checks are bounded by
+[`wetwareorg/janeway`](https://github.com/wetwareorg/janeway).
 
-## Install as a Hermes Skill
+## Install
 
 ```text
 /skills install https://raw.githubusercontent.com/wetwarehq/chroma/main/SKILL.md
 ```
 
-## Quickstart
+Or run it directly. You need Python 3, `ffmpeg`, `ffprobe`, and the two packages
+in `requirements.txt`.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+```
 
-# 1. Verify First-Order Logic rules (technique + REA axioms) with Z3
-.venv/bin/python check.py
+## Grade a reel
 
-# 2. Print first-principles sRGB / HPE-LMS color targets
+Four commands, in order. Each one names a rule in [`rules.fol`](rules.fol).
+
+```bash
+# C1, C2 — the color targets, derived from sRGB to HPE-LMS, not picked
 .venv/bin/python scripts/chroma.py palette
 
-# 3. Grade a clip to linear-light BT.2020 HLG + SDR sibling
-.venv/bin/python scripts/chroma.py grade input.mp4 output_x.mp4 --target x-hlg --evidence-output grade_ev.json
+# C7, C8, C9 — linear-light BT.709 to BT.2020 HLG, plus a BT.709 sibling
+.venv/bin/python scripts/chroma.py grade input.mp4 output_x.mp4 --target x-hlg
 
-# 4. Audit summary-first while retaining complete authenticated Evidence
+# C10, C11 — pass or refuse, against the rules, with evidence kept on disk
 .venv/bin/python scripts/chroma.py audit output_x.mp4 --detail summary --evidence-output audit_ev.json
 
-# 5. Compare two retained Evidence records without re-running ffmpeg
-.venv/bin/python scripts/chroma.py compare baseline_ev.json audit_ev.json
-
-# 6. Build a conservative Reconstruction Obligation Ledger
+# E2, E3 — an obligation closes only when its cases are all present
 .venv/bin/python scripts/chroma.py build-ledger bundle.json
+```
 
-# 7. Run the reduction, the membrane, and the suite
-.venv/bin/python check.py --reduce
-.venv/bin/python janeway/membrane.py run && .venv/bin/python janeway/membrane.py audit
+`--target x-hlg` is 8-bit H.264 with BT.2020 HLG tags, which is what X keeps.
+`--target hevc-hlg` is 10-bit HEVC for playback on your own HDR screen. Both
+write a `*.sdr.mp4` next to the output, because a file that only plays on one
+class of screen is not done.
+
+`audit` exits `0` on pass and `2` on refusal. A refusal names the rule it broke
+and what to change. `--detail summary` prints the short form and writes the full
+record to `--evidence-output`; keep that file, since `compare` and `build-ledger`
+recompute its hash and reject anything edited by hand.
+
+```bash
+.venv/bin/python scripts/chroma.py compare baseline_ev.json audit_ev.json
+```
+
+## What each file is for
+
+| File | Read it to |
+|---|---|
+| [`MINSPEC.md`](MINSPEC.md) | See the 6 definitions and 17 rules, and the 60 candidates they already imply |
+| [`TECHNIQUE.md`](TECHNIQUE.md) | See the measurements: 5 keyframes, the color targets, what is still unknown |
+| [`rules.fol`](rules.fol) | Read the rules as formulas, one per line |
+| [`SKILL.md`](SKILL.md) | Run chroma as a Hermes skill |
+| [`references/`](references) | Look up evidence records, obligation ledgers, the HLG pipeline, or the membrane |
+
+## Check the rules still hold
+
+```bash
+.venv/bin/python check.py --reduce          # Z3: nothing redundant, 60 candidates still implied
+.venv/bin/python janeway/membrane.py run    # each check passes twice, dies on the sham, kills a mutant
+.venv/bin/python janeway/membrane.py audit  # re-derive every verdict from the trace, offline
 .venv/bin/python -m unittest discover -s tests -v
 ```
+
+`check.py` is the verifier. A rule is dropped when the definitions alone prove
+it, or when the rules that remain prove it, and both cases are recorded in
+[`reduce.txt`](reduce.txt) so the next pass does not derive them again.
+
+## What this does not establish
+
+- Whether X will keep the HLG tags on an account that has not been tested.
+  `chroma.platform.x-qaptuur-live` stays open until you upload and re-probe.
+- How bright the highlights render on a given screen. The file carries the tags;
+  the panel does the rest.
+- That the color targets release dopamine. They are derived from cone fundamentals
+  and the relays those fundamentals feed. The gap is stated in
+  [`TECHNIQUE.md`](TECHNIQUE.md).
