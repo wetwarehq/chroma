@@ -1,7 +1,8 @@
 # chroma 🌈
 
 Grade a reel so its color does the work, then prove the file you shipped is the
-file you graded.
+file you graded. Or hand it one still and get back a single line describing that
+image, short enough to paste into a text-to-image prompt.
 
 The grade is fixed by the cone fundamentals, not by taste. Two colors that differ
 only in the L and M cones, at constant luminance, drive one relay. A short-wavelength
