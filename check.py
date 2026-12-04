@@ -428,6 +428,45 @@ def main():
     for r in standing:
         print(f"keep {r} @{parsed[r][0]}")
     print(f"\n{len(rules)} rules: {len(taut)} tautologies, {len(dropped)} redundant, {len(standing)} stand")
+
+    if "--reduce" in sys.argv:
+        # MAPREDUCE: for every candidate rule not in the standing set, name the
+        # smallest subset of standing rules that proves it, so the next pass does
+        # not re-derive it. A candidate proved by the definitions alone is a tautology.
+        cands = []
+        for line in (HERE / "candidates.fol").read_text(encoding="utf-8").splitlines():
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            m = re.match(r"(\S+)\s+@(\S+)\s*:\s+(.+)$", line)
+            if not m:
+                continue
+            rid, home, src = m.groups()
+            cands.append((rid, home, src, to_z3(parse(src), {})))
+        print(f"\n## 6. MAPREDUCE candidates ({len(cands)})")
+        implied = []
+        for rid, home, src, z in cands:
+            v = proves(D, z)
+            if v == "proved":
+                print(f"taut {rid} @{home} <= definitions")
+                implied.append((rid, home, []))
+                continue
+            need = list(standing)
+            if proves(D + [parsed[y][3] for y in need], z) != "proved":
+                print(f"keep {rid} @{home} (independent of the standing set)")
+                continue
+            for x in list(need):
+                trial = [y for y in need if y != x]
+                if proves(D + [parsed[y][3] for y in trial], z) == "proved":
+                    need = trial
+            implied.append((rid, home, need))
+            print(f"red  {rid} @{home} <= {', '.join(need) or 'definitions'}")
+        out = HERE / "reduce.txt"
+        lines = ["# MAPREDUCE: dropped candidate rules and what implies them", ""]
+        for rid, home, need in implied:
+            lines.append(f"{rid} @{home} <= {', '.join(need) or 'definitions'}")
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"\n{len(implied)} of {len(cands)} candidates implied; recorded in {out.name}")
+
     sys.exit(1 if fails else 0)
 
 

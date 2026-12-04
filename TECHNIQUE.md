@@ -1,4 +1,7 @@
-# Technique Distillation: Dopamine Amplification of Reels Using Color Theory
+# Technique: Dopamine Amplification of Reels Using Color Theory
+
+The measurements and the mapping. The rules distilled from them, and the proof that nothing
+else is needed, are the minspec: [`MINSPEC.md`](MINSPEC.md).
 
 **Source subject:** [`@hi_personality`](https://x.com/hi_personality) (AKA `hellopersonality`), including viral HDR reels such as [`grassland special`](https://x.com/hi_personality/status/2115567493565825244), `through the ruins`, `accommodation`, `a dream of a ride`, `path through`, and `a flying road trip`.
 **Epistemic frame:** [`reverse-engineer-anything` (`morluto/rea`)](https://github.com/morluto/rea) — every claim below is explicitly tagged **Observed**, **Derived**, **Inferred**, or **Unknown** with artifact SHA-256 hashes and search boundaries.
