@@ -1,4 +1,4 @@
-# chroma
+# chroma 🌈
 
 Grade a reel so its color does the work, then prove the file you shipped is the
 file you graded.
