@@ -1,11 +1,9 @@
-ok   line 8 has the form `ID @home : formula`
-ok   line 9 has the form `ID @home : formula`
 ok   line 10 has the form `ID @home : formula`
 ok   line 11 has the form `ID @home : formula`
 ok   line 12 has the form `ID @home : formula`
 ok   line 13 has the form `ID @home : formula`
-ok   line 16 has the form `ID @home : formula`
-ok   line 17 has the form `ID @home : formula`
+ok   line 14 has the form `ID @home : formula`
+ok   line 15 has the form `ID @home : formula`
 ok   line 18 has the form `ID @home : formula`
 ok   line 19 has the form `ID @home : formula`
 ok   line 20 has the form `ID @home : formula`
@@ -15,8 +13,16 @@ ok   line 23 has the form `ID @home : formula`
 ok   line 24 has the form `ID @home : formula`
 ok   line 25 has the form `ID @home : formula`
 ok   line 26 has the form `ID @home : formula`
+ok   line 27 has the form `ID @home : formula`
+ok   line 28 has the form `ID @home : formula`
+ok   line 31 has the form `ID @home : formula`
+ok   line 32 has the form `ID @home : formula`
+ok   line 33 has the form `ID @home : formula`
+ok   line 34 has the form `ID @home : formula`
+ok   line 37 has the form `ID @home : formula`
+ok   line 38 has the form `ID @home : formula`
 
-## 1. Parse (17 formulas)
+## 1. Parse (23 formulas)
 ok   D.opponent parses and is closed
 ok   D.opponent is the only line with this ID
 ok   D.chroma_sat parses and is closed
@@ -51,6 +57,18 @@ ok   C10 parses and is closed
 ok   C10 is the only line with this ID
 ok   C11 parses and is closed
 ok   C11 is the only line with this ID
+ok   E1 parses and is closed
+ok   E1 is the only line with this ID
+ok   E2 parses and is closed
+ok   E2 is the only line with this ID
+ok   E3 parses and is closed
+ok   E3 is the only line with this ID
+ok   E4 parses and is closed
+ok   E4 is the only line with this ID
+ok   J1 parses and is closed
+ok   J1 is the only line with this ID
+ok   J2 parses and is closed
+ok   J2 is the only line with this ID
 
 ## 2. Duplicates (same canonical form)
 ok   zero duplicate formulas
@@ -62,10 +80,12 @@ ok   zero tautologies
 ok   zero redundant rules
 
 ## 5. What stands
-ok   definitions + 11 standing rules are consistent
+ok   definitions + 17 standing rules are consistent
 ok   non-vacuous: a reel satisfying audit_pass & outshines_x_feed exists
 ok   soundness: static_still(r) entails refused(r)
 ok   soundness: tag_only_hdr(v) entails ~true_hlg_signal(v)
+ok   soundness: missing_evidence(o) entails ~obligation_closed(o) & status_unknown(o)
+ok   soundness: static_still(r) entails has_error_code(r) & has_remediation(r)
 keep C1 @TECHNIQUE.md
 keep C2 @TECHNIQUE.md
 keep C3 @TECHNIQUE.md
@@ -77,5 +97,11 @@ keep C8 @SKILL.md
 keep C9 @SKILL.md
 keep C10 @scripts/chroma.py
 keep C11 @scripts/chroma.py
+keep E1 @references/evidence-workflows.md
+keep E2 @references/obligation-ledgers.md
+keep E3 @references/obligation-ledgers.md
+keep E4 @scripts/chroma.py
+keep J1 @janeway/membrane.py
+keep J2 @janeway/membrane.py
 
-11 rules: 0 tautologies, 0 redundant, 11 stand
+17 rules: 0 tautologies, 0 redundant, 17 stand

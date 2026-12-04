@@ -403,6 +403,28 @@ def main():
     s4.add(sym("tag_only_hdr", "pred", 1)(r2), sym("true_hlg_signal", "pred", 1)(r2))
     ok(s4.check() == z3.unsat, "soundness: tag_only_hdr(v) entails ~true_hlg_signal(v)")
 
+    # REA ledger soundness: missing_evidence(o) entails ~obligation_closed(o) & status_unknown(o)
+    s5 = z3.Solver()
+    s5.set("timeout", TIMEOUT_MS)
+    o0 = z3.Const("empty_obl", U)
+    s5.add(*D, *[parsed[r][3] for r in standing])
+    s5.add(
+        sym("missing_evidence", "pred", 1)(o0),
+        z3.Or(sym("obligation_closed", "pred", 1)(o0), z3.Not(sym("status_unknown", "pred", 1)(o0))),
+    )
+    ok(s5.check() == z3.unsat, "soundness: missing_evidence(o) entails ~obligation_closed(o) & status_unknown(o)")
+
+    # REA error contract soundness: static_still(r) entails has_error_code(r) & has_remediation(r)
+    s6 = z3.Solver()
+    s6.set("timeout", TIMEOUT_MS)
+    r3 = z3.Const("still_err", U)
+    s6.add(*D, *[parsed[r][3] for r in standing])
+    s6.add(
+        sym("static_still", "pred", 1)(r3),
+        z3.Not(z3.And(sym("has_error_code", "pred", 1)(r3), sym("has_remediation", "pred", 1)(r3))),
+    )
+    ok(s6.check() == z3.unsat, "soundness: static_still(r) entails has_error_code(r) & has_remediation(r)")
+
     for r in standing:
         print(f"keep {r} @{parsed[r][0]}")
     print(f"\n{len(rules)} rules: {len(taut)} tautologies, {len(dropped)} redundant, {len(standing)} stand")

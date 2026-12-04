@@ -1,11 +1,12 @@
 # chroma
 
-An executable **engram** distilling **Dopamine Amplification of Reels Using Color Theory** (observed empirically on [`@hi_personality`](https://x.com/hi_personality) and grounded in subcortical striato-thalamic visual neuroscience) into:
+An executable **engram** distilling **Dopamine Amplification of Reels Using Color Theory** (observed on [`@hi_personality`](https://x.com/hi_personality) and grounded in subcortical striato-thalamic visual neuroscience), framed under [`reverse-engineer-anything` (`morluto/rea`)](https://github.com/morluto/rea) and bounded by [`wetwareorg/janeway`](https://github.com/wetwareorg/janeway):
 
-1. **[`TECHNIQUE.md`](TECHNIQUE.md)** — empirical color-space measurements across 5 live `@hi_personality` reels, subcortical relay mapping (LGN `L–M`, melanopsin/ipRGC → pulvinar `473–480 nm`, SC → Pf/pulvinar → dorsal striatum transients), and IEC 61966-2-1 sRGB → HPE-LMS color codes.
-2. **[`rules.fol`](rules.fol) + [`check.py`](check.py)** — First-Order Logic specification in `janeway fol` grammar (6 definitions, 11 standing rules) verified by Z3 for zero duplicates, zero tautologies, zero redundancies, joint consistency, non-vacuity, and refusal soundness ([`check.txt`](check.txt)).
-3. **[`scripts/chroma.py`](scripts/chroma.py)** — first-principles CLI for sRGB↔LMS palette derivation, pixel + optical-flow + `ffprobe` HLG auditing, and linear-light BT.709 → BT.2020 HLG video grading (`x-hlg` 8-bit H.264 VUI for X `X-Qaptuur`, `hevc-hlg` 10-bit `hvc1` for archival XDR, plus automatic SDR sibling export).
-4. **[`SKILL.md`](SKILL.md)** — reusable Hermes Agent skill.
+1. **[`SKILL.md`](SKILL.md) + `references/`** — REA-framed Hermes Agent skill (`evidence-workflows.md`, `obligation-ledgers.md`, `hdr-container-and-vui.md`, `janeway-membrane.md`).
+2. **[`TECHNIQUE.md`](TECHNIQUE.md)** — SHA-256-bound empirical measurements across 5 `@hi_personality` keyframes, ITU-R BT.2408 HLG & X `X-Qaptuur` transcode analysis, IEC 61966-2-1 sRGB → HPE-LMS color targets, and explicit residual unknowns.
+3. **[`rules.fol`](rules.fol) + [`check.py`](check.py)** — 6 definitions + 17 standing First-Order Logic rules (`C1`–`C11` technique invariants, `E1`–`E4` REA evidence/ledger axioms, `J1`–`J2` Janeway membrane axioms) verified by Z3 ([`check.txt`](check.txt)).
+4. **[`janeway/membrane.py`](janeway/membrane.py) + [`janeway/SPEC.md`](janeway/SPEC.md)** — Janeway Protocol 2 falsification membrane running every executable attack in `janeway/checks/` across `real`, `again`, empty `sham`, and 6 named single-operator mutants of `scripts/chroma.py`, sealed into hash-chained `janeway/trace.txt`.
+5. **[`scripts/chroma.py`](scripts/chroma.py)** — first-principles CLI emitting SHA-256-authenticated `evidence_format: 2` records (`palette`, `probe`, `audit`, `grade`, `compare`, `build-ledger`) and structured REA error contracts.
 
 ## Install as a Hermes Skill
 
@@ -18,18 +19,24 @@ An executable **engram** distilling **Dopamine Amplification of Reels Using Colo
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
-# 1. Verify First-Order Logic rules with Z3
+# 1. Verify First-Order Logic rules (technique + REA axioms) with Z3
 .venv/bin/python check.py
 
 # 2. Print first-principles sRGB / HPE-LMS color targets
 .venv/bin/python scripts/chroma.py palette
 
-# 3. Grade a clip to BT.2020 HLG + automatic SDR sibling
-.venv/bin/python scripts/chroma.py grade input.mp4 output_x.mp4 --target x-hlg
+# 3. Grade a clip to linear-light BT.2020 HLG + SDR sibling
+.venv/bin/python scripts/chroma.py grade input.mp4 output_x.mp4 --target x-hlg --evidence-output grade_ev.json
 
-# 4. Audit a reel against rules.fol predicates
-.venv/bin/python scripts/chroma.py audit output_x.mp4 --sdr-sibling output_x.sdr.mp4
+# 4. Audit summary-first while retaining complete authenticated Evidence
+.venv/bin/python scripts/chroma.py audit output_x.mp4 --detail summary --evidence-output audit_ev.json
 
-# 5. Run the test suite
+# 5. Compare two retained Evidence records without re-running ffmpeg
+.venv/bin/python scripts/chroma.py compare baseline_ev.json audit_ev.json
+
+# 6. Build a conservative Reconstruction Obligation Ledger
+.venv/bin/python scripts/chroma.py build-ledger bundle.json
+
+# 7. Run the conformance & unit test suite
 .venv/bin/python -m unittest discover -s tests -v
 ```

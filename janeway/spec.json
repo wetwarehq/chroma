@@ -1,0 +1,225 @@
+{
+  "schema": "JanewayChromaSpecStar",
+  "protocol": 2,
+  "src_sha256": "ebfa3a274d78fea6b5f3cb315153895bb679cbfd36141c1495e202f771c0261c",
+  "trace_head": "aa0701d6cc5849a35144fd172d543b5fbf7bfb2e0f2ae61459f507c409912fde",
+  "claims": [
+    {
+      "id": "C_iso_lm_exact",
+      "rule_ref": "C1",
+      "formula": "forall r. (has_lm_contrast(r) & midtone_fill_ok(r)) -> lgn_parvo_driven(r)",
+      "check": "check_isoluminance.py",
+      "check_sha256": "d9a2dfefaf9906b8992e5c1dce3104a5401efc9cb8852efcfe24a9938d15a8b1",
+      "real": {
+        "verdict": "pass",
+        "witness": {
+          "Y_pos": 0.5,
+          "Y_neg": 0.5,
+          "dL": 0.1235,
+          "dM": -0.0698
+        }
+      },
+      "again": {
+        "verdict": "pass",
+        "witness": {
+          "Y_pos": 0.5,
+          "Y_neg": 0.5,
+          "dL": 0.1235,
+          "dM": -0.0698
+        }
+      },
+      "sham": {
+        "verdict": "error",
+        "witness": {
+          "returncode": 1,
+          "stderr": "portlib._bootstrap_external>\", line 896, in get_code\n  File \"<frozen importlib._bootstrap_external>\", line 954, in get_data\nFileNotFoundError: [Errno 2] No such file or directory: '/workspace/hermes/cache/scratch/tmpo43tvz4f/sham/chroma.py'"
+        }
+      },
+      "mutants": {
+        "M1_break_isoluminance_sign": {
+          "verdict": "fail",
+          "witness": {
+            "dy": 0.2538,
+            "ds": 0.0,
+            "dL": 0.3512,
+            "dM": 0.1986
+          },
+          "description": "Flip sign in L-M Y-nullspace direction so L-M pair is no longer isoluminant"
+        }
+      },
+      "outcome": "corroborates",
+      "status": "corroborated"
+    },
+    {
+      "id": "C_static_still_refused",
+      "rule_ref": "C4,E4",
+      "formula": "forall r. static_still(r) -> ~sc_striatal_driven(r)",
+      "check": "check_static_and_blue_refusal.py",
+      "check_sha256": "31f26229ca194159ca3aa3a81e3de0045c317fa06db8ba3048dfb3b7e141bf10",
+      "real": {
+        "verdict": "pass",
+        "witness": {
+          "refusal_codes": [
+            "C1_LGN_PARVO_INSUFFICIENT",
+            "C2_PULVINAR_HLG_OR_MELANOPIC_MISSING",
+            "C4_STATIC_STILL_FORBIDDEN",
+            "C5_MELANOPSIN_ADAPTATION_RISK",
+            "C8_MISSING_SDR_SIBLING"
+          ]
+        }
+      },
+      "again": {
+        "verdict": "pass",
+        "witness": {
+          "refusal_codes": [
+            "C1_LGN_PARVO_INSUFFICIENT",
+            "C2_PULVINAR_HLG_OR_MELANOPIC_MISSING",
+            "C4_STATIC_STILL_FORBIDDEN",
+            "C5_MELANOPSIN_ADAPTATION_RISK",
+            "C8_MISSING_SDR_SIBLING"
+          ]
+        }
+      },
+      "sham": {
+        "verdict": "error",
+        "witness": {
+          "returncode": 1,
+          "stderr": "portlib._bootstrap_external>\", line 896, in get_code\n  File \"<frozen importlib._bootstrap_external>\", line 954, in get_data\nFileNotFoundError: [Errno 2] No such file or directory: '/workspace/hermes/cache/scratch/tmpo43tvz4f/sham/chroma.py'"
+        }
+      },
+      "mutants": {
+        "M2_allow_static_still": {
+          "verdict": "fail",
+          "witness": {
+            "ok_still": false,
+            "ok_blue": true,
+            "ok_err": true,
+            "codes": [
+              "C1_LGN_PARVO_INSUFFICIENT",
+              "C2_PULVINAR_HLG_OR_MELANOPIC_MISSING",
+              "C3_SC_STRIATAL_SALIENCE_INSUFFICIENT",
+              "C5_MELANOPSIN_ADAPTATION_RISK",
+              "C8_MISSING_SDR_SIBLING"
+            ]
+          },
+          "description": "Disable static_still detection (breaks C4)"
+        },
+        "M3_disable_blue_guard": {
+          "verdict": "pass",
+          "witness": {
+            "refusal_codes": [
+              "C1_LGN_PARVO_INSUFFICIENT",
+              "C2_PULVINAR_HLG_OR_MELANOPIC_MISSING",
+              "C4_STATIC_STILL_FORBIDDEN",
+              "C5_MELANOPSIN_ADAPTATION_RISK",
+              "C8_MISSING_SDR_SIBLING"
+            ]
+          },
+          "description": "Disable melanopsin adaptation guardrail (breaks C5/C6)"
+        }
+      },
+      "outcome": "corroborates",
+      "status": "corroborated"
+    },
+    {
+      "id": "E_tamper_and_empty_ledger",
+      "rule_ref": "E2,E3",
+      "formula": "forall o. missing_evidence(o) -> (~has_evidence_id(o) & status_unknown(o))",
+      "check": "check_rea_integrity_and_ledger.py",
+      "check_sha256": "5295c1aa0f803ac17e8506b873cf01ed1d810a21c7d8d621c516aa6bd465d2ff",
+      "real": {
+        "verdict": "pass",
+        "witness": {
+          "caught_tamper": true,
+          "empty_status": "unknown"
+        }
+      },
+      "again": {
+        "verdict": "pass",
+        "witness": {
+          "caught_tamper": true,
+          "empty_status": "unknown"
+        }
+      },
+      "sham": {
+        "verdict": "error",
+        "witness": {
+          "returncode": 1,
+          "stderr": "portlib._bootstrap_external>\", line 896, in get_code\n  File \"<frozen importlib._bootstrap_external>\", line 954, in get_data\nFileNotFoundError: [Errno 2] No such file or directory: '/workspace/hermes/cache/scratch/tmpo43tvz4f/sham/chroma.py'"
+        }
+      },
+      "mutants": {
+        "M4_bypass_tamper_check": {
+          "verdict": "fail",
+          "witness": {
+            "caught_tamper": false,
+            "empty_status": "unknown"
+          },
+          "description": "Bypass SHA-256 evidence_id integrity commitment check"
+        },
+        "M5_close_empty_ledger": {
+          "verdict": "fail",
+          "witness": {
+            "caught_tamper": true,
+            "empty_status": "closed"
+          },
+          "description": "Falsely mark empty obligation ledger as closed (breaks E3)"
+        }
+      },
+      "outcome": "corroborates",
+      "status": "corroborated"
+    },
+    {
+      "id": "C_hlg_bt2020_roundtrip",
+      "rule_ref": "C2,C7,C8,C9",
+      "formula": "forall v. true_hlg_signal(v) -> has_sdr_sibling(v)",
+      "check": "check_hlg_grade_and_audit.py",
+      "check_sha256": "d881dcdf4eee192d576b5e34e8cccedab9bd0e7049808b0931d3f6756e13dab3",
+      "real": {
+        "verdict": "pass",
+        "witness": {
+          "primaries": "bt2020",
+          "transfer": "arib-std-b67",
+          "verdict": "PASS"
+        }
+      },
+      "again": {
+        "verdict": "pass",
+        "witness": {
+          "primaries": "bt2020",
+          "transfer": "arib-std-b67",
+          "verdict": "PASS"
+        }
+      },
+      "sham": {
+        "verdict": "error",
+        "witness": {
+          "returncode": 1,
+          "stderr": "portlib._bootstrap_external>\", line 896, in get_code\n  File \"<frozen importlib._bootstrap_external>\", line 954, in get_data\nFileNotFoundError: [Errno 2] No such file or directory: '/workspace/hermes/cache/scratch/tmpo43tvz4f/sham/chroma.py'"
+        }
+      },
+      "mutants": {
+        "M6_drop_bt2020_tag": {
+          "verdict": "fail",
+          "witness": {
+            "ok_tags": false,
+            "ok_pass": false,
+            "codes": [
+              "C2_PULVINAR_HLG_OR_MELANOPIC_MISSING"
+            ]
+          },
+          "description": "Downgrade x-hlg encode to BT.709 SDR (breaks C2/C7/C9)"
+        }
+      },
+      "outcome": "corroborates",
+      "status": "corroborated"
+    }
+  ],
+  "unfalsifiable_offline": [
+    {
+      "id": "E_live_x_qaptuur_transcode",
+      "status": "unfalsifiable",
+      "reason": "Requires live X upload + post-transcode download; static SRC cannot observe server-side X-Qaptuur behavior (E1)."
+    }
+  ]
+}

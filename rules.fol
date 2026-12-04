@@ -1,8 +1,10 @@
-# First-Order Logic specification of the `chroma` engram
+# First-Order Logic specification of the `chroma` engram (REA-framed)
 # Technique: Dopamine Amplification of Reels Using Color Theory (distilled from @hi_personality)
+# Frame: reverse-engineer-anything (morluto/rea) — Evidence, Epistemic Separation, Obligation Ledgers
 # Grammar: janeway fol (`quantifier < <-> < -> < | < & < ~ < atom`), one closed formula per line.
 #   D.*   definitions: vocabulary true by meaning, not rules.
-#   C*    standing technique rules; each has one home and must be neither tautological nor redundant.
+#   C*    technique & colorimetric rules.
+#   E*    REA evidence, epistemic-boundary, and obligation-ledger rules.
 
 # ---------- definitions ----------
 D.opponent   @chroma : forall r. opponent_palette(r) <-> (has_lm_contrast(r) & has_melanopic_band(r))
@@ -12,7 +14,7 @@ D.x_delivery @chroma : forall v. outshines_x_feed(v) <-> (x_qaptuur_account(v) &
 D.kinetic    @chroma : forall r. transient_drive(r) <-> (optical_flow(r) & temporal_cadence_ok(r))
 D.subcort    @chroma : forall r. max_striato_thalamic(r) <-> (lgn_parvo_driven(r) & pulvinar_driven(r) & sc_striatal_driven(r) & avoids_adaptation(r))
 
-# ---------- standing rules ----------
+# ---------- standing technique rules ----------
 C1  @TECHNIQUE.md     : forall r. (has_lm_contrast(r) & midtone_fill_ok(r)) -> lgn_parvo_driven(r)
 C2  @TECHNIQUE.md     : forall r. (has_melanopic_band(r) & true_hlg_signal(r)) -> pulvinar_driven(r)
 C3  @TECHNIQUE.md     : forall r. (transient_drive(r) & hyper_chromatic(r)) -> sc_striatal_driven(r)
@@ -24,3 +26,13 @@ C8  @SKILL.md         : forall v. true_hlg_signal(v) -> has_sdr_sibling(v)
 C9  @SKILL.md         : forall v. (hevc_codec(v) | dolby_vision(v)) -> ~h264_8bit_hlg(v)
 C10 @scripts/chroma.py: forall r. audit_pass(r) <-> (max_striato_thalamic(r) & has_sdr_sibling(r))
 C11 @scripts/chroma.py: forall r. refused(r) <-> ~audit_pass(r)
+
+# ---------- REA evidence & obligation-ledger rules ----------
+E1  @references/evidence-workflows.md : forall e. static_evidence(e) -> ~proves_runtime(e)
+E2  @references/obligation-ledgers.md : forall o. obligation_closed(o) <-> (has_evidence_id(o) & digest_bound(o) & cases_complete(o) & ~has_residual_unknown(o))
+E3  @references/obligation-ledgers.md : forall o. missing_evidence(o) -> (~has_evidence_id(o) & status_unknown(o))
+E4  @scripts/chroma.py                : forall r. refused(r) -> (has_error_code(r) & has_remediation(r))
+
+# ---------- Janeway Protocol 2/3 falsification membrane rules ----------
+J1  @janeway/membrane.py              : forall k. corroborated(k) <-> (src_pass_twice(k) & sham_errors(k) & mutant_killed(k))
+J2  @janeway/membrane.py              : forall k. (vacuous(k) | insensitive(k) | flaky(k)) -> ~corroborated(k)

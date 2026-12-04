@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 """
-First-principles color-theoretic reel engine for the `chroma` engram.
+First-principles color-theoretic reel engine for the `chroma` engram,
+framed under `reverse-engineer-anything` (`morluto/rea`) evidence-first discipline
+and bounded by `wetwareorg/janeway` Protocol 2/3 falsification checks.
 
 Subcommands:
-  palette  Derive sRGB / HPE-LMS cone-opponent color codes from IEC 61966-2-1 physics.
-  audit    Measure image or video against `rules.fol` predicates (PASS / REFUSE).
-  grade    Convert BT.709 SDR video through linear light into BT.2020 HLG + SDR sibling.
-  probe    Inspect video bitstream color tags (codec, pix_fmt, primaries, transfer, space).
+  palette       Derive sRGB / HPE-LMS cone-opponent color codes from IEC 61966-2-1 physics.
+  probe         Inspect container magic, SHA-256, and bitstream VUI tags (static Evidence).
+  audit         Audit image/video pixels, motion, and VUI against `rules.fol` (Evidence v2).
+  grade         Convert BT.709 SDR video via linear light into BT.2020 HLG + SDR sibling.
+  compare       Compare two authenticated Evidence records without re-running producers.
+  build-ledger  Build a conservative Reconstruction Obligation Ledger from an Evidence bundle.
 """
 from __future__ import annotations
 
 import argparse
 import colorsys
+import hashlib
 import json
-import math
-import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
+
+EVIDENCE_FORMAT = 2
 
 # IEC 61966-2-1 sRGB -> CIE XYZ (D65)
 M_SRGB_XYZ = (
@@ -72,6 +76,209 @@ M_LMS_XYZ = _inv3(M_XYZ_LMS)
 Y_WEIGHTS_LMS = M_LMS_XYZ[1]
 
 
+# ---------- REA Error Contract (E4) ----------
+class ChromaError(Exception):
+    def __init__(
+        self,
+        code: str,
+        category: str,
+        message: str,
+        remediation_action: str,
+        retryable: bool = False,
+        retry_class: str = "change_first",
+        details: dict[str, Any] | None = None,
+    ):
+        super().__init__(message)
+        self.payload = {
+            "code": code,
+            "category": category,
+            "message": message,
+            "retryable": retryable,
+            "retry_class": retry_class,
+            "remediation": {"action": remediation_action},
+            "details": details or {},
+        }
+
+
+def make_refusal_contract(refusal_codes: list[str], path: str) -> dict[str, Any]:
+    return {
+        "code": "audit_refused",
+        "category": "policy_refusal",
+        "message": f"Audit refused {path} with {len(refusal_codes)} violated FOL rule(s).",
+        "retryable": False,
+        "retry_class": "change_first",
+        "remediation": {
+            "action": "Resolve each refusal_code in rules.fol (palette contrast, kinetic motion, linear BT.2020 HLG grade, and SDR sibling) and re-run audit."
+        },
+        "details": {"refusal_codes": refusal_codes},
+    }
+
+
+# ---------- REA Artifact Identity & Evidence Commitments ----------
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def owner_sha256() -> str:
+    return sha256_file(Path(__file__).resolve())
+
+
+def sniff_artifact(path: Path) -> dict[str, Any]:
+    raw_str = str(path)
+    if not raw_str or "\x00" in raw_str:
+        raise ChromaError(
+            "invalid_input",
+            "invalid_input",
+            "Path must be non-empty and contain no NUL bytes.",
+            "Supply a valid local file path.",
+        )
+    if not path.exists() or not path.is_file():
+        raise ChromaError(
+            "invalid_input",
+            "invalid_input",
+            f"Target file does not exist: {path}",
+            "Verify the file path exists and retry.",
+            details={"path": str(path)},
+        )
+    size = path.stat().st_size
+    with path.open("rb") as f:
+        head = f.read(16)
+    digest = sha256_file(path)
+    if size < 4:
+        raise ChromaError(
+            "unsupported_target",
+            "unsupported_target",
+            f"File is too short ({size} bytes) to contain a recognized media header.",
+            "Supply a complete image (PNG/JPEG/WebP) or ISO-BMFF video (MP4/MOV).",
+            details={
+                "path": str(path),
+                "byte_length": size,
+                "artifact_sha256": digest,
+                "leading_bytes_hex": head.hex(),
+            },
+        )
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        magic, kind = "png", "image"
+    elif head.startswith(b"\xff\xd8\xff"):
+        magic, kind = "jpeg", "image"
+    elif head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        magic, kind = "webp", "image"
+    elif len(head) >= 12 and head[4:8] == b"ftyp":
+        brand = head[8:12].decode("ascii", errors="replace").strip()
+        magic, kind = f"isobmff:{brand}", "video"
+    elif head.startswith(b"\x1a\x45\xdf\xa3"):
+        magic, kind = "matroska", "video"
+    else:
+        raise ChromaError(
+            "unsupported_target",
+            "unsupported_target",
+            "Unrecognized media container magic bytes.",
+            "Inspect details.leading_bytes_hex and convert to PNG/JPEG/WebP or MP4/MOV before auditing.",
+            details={
+                "path": str(path),
+                "byte_length": size,
+                "artifact_sha256": digest,
+                "leading_bytes_hex": head.hex(),
+            },
+        )
+    return {
+        "path": str(path),
+        "artifact_sha256": digest,
+        "byte_length": size,
+        "container_magic": magic,
+        "media_kind": kind,
+        "leading_bytes_hex": head.hex(),
+    }
+
+
+def _canonical_json(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def compute_evidence_id(record_without_id: dict[str, Any]) -> str:
+    payload = {k: v for k, v in record_without_id.items() if k != "evidence_id"}
+    return "ev_" + hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()[:16]
+
+
+def build_evidence(
+    operation: str,
+    authority: str,
+    artifact: dict[str, Any] | None,
+    normalized_result: dict[str, Any],
+    epistemic: dict[str, list[str]],
+    limitations: list[str],
+    unknowns: list[str],
+    source_evidence_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    rec: dict[str, Any] = {
+        "evidence_format": EVIDENCE_FORMAT,
+        "operation": operation,
+        "authority": authority,
+        "owner_sha256": owner_sha256(),
+        "artifact": artifact,
+        "source_evidence_ids": source_evidence_ids or [],
+        "normalized_result": normalized_result,
+        "epistemic": epistemic,
+        "limitations": limitations,
+        "unknowns": unknowns,
+    }
+    rec["evidence_id"] = compute_evidence_id(rec)
+    return rec
+
+
+def verify_evidence_record(rec: dict[str, Any], label: str = "evidence") -> None:
+    if not isinstance(rec, dict) or rec.get("evidence_format") != EVIDENCE_FORMAT:
+        raise ChromaError(
+            "invalid_input",
+            "invalid_input",
+            f"{label} is not a valid evidence_format={EVIDENCE_FORMAT} record.",
+            "Generate the Evidence file with `chroma.py audit|probe|grade --evidence-output ...`.",
+        )
+    expected = compute_evidence_id(rec)
+    actual = rec.get("evidence_id")
+    if actual != expected:
+        raise ChromaError(
+            "integrity_mismatch",
+            "integrity_mismatch",
+            f"Evidence commitment mismatch on {label}: expected {expected}, got {actual}.",
+            "Re-export an unmodified Evidence record from the producer; never hand-edit Evidence JSON.",
+            retryable=False,
+            retry_class="never",
+            details={"expected_evidence_id": expected, "actual_evidence_id": actual},
+        )
+
+
+def project_summary(rec: dict[str, Any]) -> dict[str, Any]:
+    nr = rec.get("normalized_result", {})
+    summary_nr = {
+        k: nr[k]
+        for k in ("verdict", "refusal_codes", "error_contract", "target", "output", "sdr_sibling")
+        if k in nr
+    }
+    if "metrics" in nr and isinstance(nr["metrics"], dict):
+        summary_nr["metrics_summary"] = {
+            k: nr["metrics"][k]
+            for k in ("hi_sat_pct", "mean_Y", "p95_Y", "lm_span_p5_p95", "mean_frame_diff")
+            if k in nr["metrics"]
+        }
+    return {
+        "evidence_format": rec["evidence_format"],
+        "detail": "summary",
+        "parent_evidence_id": rec["evidence_id"],
+        "operation": rec["operation"],
+        "authority": rec["authority"],
+        "owner_sha256": rec["owner_sha256"],
+        "artifact_sha256": (rec.get("artifact") or {}).get("artifact_sha256"),
+        "normalized_result": summary_nr,
+        "unknowns_count": len(rec.get("unknowns", [])),
+    }
+
+
+# ---------- First-Principles Colorimetry ----------
 def srgb_to_linear(c: float) -> float:
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
@@ -130,7 +337,6 @@ def derive_isoluminant_pair(dl: float, dm: float, ds: float) -> dict[str, Any]:
 
 
 def compute_palette() -> dict[str, Any]:
-    # Exact isoluminant L-M direction: dL * Y_L + dM * Y_M = 0, dS = 0 (strict dY = 0)
     lm_iso = derive_isoluminant_pair(Y_WEIGHTS_LMS[1], -Y_WEIGHTS_LMS[0], 0.0)
     s_iso = derive_isoluminant_pair(0.0, 0.0, 1.0)
     anchors = {}
@@ -156,7 +362,8 @@ def compute_palette() -> dict[str, Any]:
     }
 
 
-def probe_video(path: Path) -> dict[str, Any]:
+# ---------- Static Video Probe & Pixel Analysis ----------
+def _ffprobe_stream(path: Path) -> dict[str, Any]:
     cmd = [
         "ffprobe",
         "-v",
@@ -171,12 +378,63 @@ def probe_video(path: Path) -> dict[str, Any]:
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
-        raise RuntimeError(f"ffprobe failed: {res.stderr.strip()}")
-    data = json.loads(res.stdout)
-    streams = data.get("streams", [])
+        raise ChromaError(
+            "execution_failure",
+            "execution_failure",
+            f"ffprobe failed: {res.stderr.strip()}",
+            "Confirm the input is a valid, non-truncated video container.",
+            details={"path": str(path)},
+        )
+    streams = json.loads(res.stdout).get("streams", [])
     if not streams:
-        raise RuntimeError(f"no video stream found in {path}")
+        raise ChromaError(
+            "unsupported_target",
+            "unsupported_target",
+            f"No video stream found in {path}.",
+            "Provide a container with at least one video stream.",
+            details={"path": str(path)},
+        )
     return streams[0]
+
+
+def probe_video_evidence(path: Path) -> dict[str, Any]:
+    art = sniff_artifact(path)
+    if art["media_kind"] != "video":
+        raise ChromaError(
+            "unsupported_target",
+            "unsupported_target",
+            f"probe expects a video container, found {art['container_magic']}.",
+            "Run `chroma.py audit` for still images or supply an MP4/MOV video.",
+            details=art,
+        )
+    stream = _ffprobe_stream(path)
+    return build_evidence(
+        operation="probe",
+        authority="static-container-vui",
+        artifact=art,
+        normalized_result={"stream": stream},
+        epistemic={
+            "observed": [
+                f"container_magic={art['container_magic']}",
+                f"codec={stream.get('codec_name')}",
+                f"pix_fmt={stream.get('pix_fmt')}",
+                f"color_primaries={stream.get('color_primaries', 'absent')}",
+                f"color_transfer={stream.get('color_transfer', 'absent')}",
+                f"color_space={stream.get('color_space', 'absent')}",
+            ],
+            "derived": [],
+            "inferred": [],
+            "unknown": [
+                "Live OLED/XDR peak luminance rendered on end-user hardware is not observed statically (E1).",
+                "Whether an X upload preserves these tags depends on account X-Qaptuur migration status.",
+            ],
+        },
+        limitations=["Static header/VUI parse only; video frames were not decoded."],
+        unknowns=[
+            "pixel_colorimetric_distribution_unmeasured",
+            "live_platform_transcode_unobserved",
+        ],
+    )
 
 
 def _analyze_image(img: Image.Image) -> dict[str, Any]:
@@ -184,10 +442,7 @@ def _analyze_image(img: Image.Image) -> dict[str, Any]:
     px = list(im.get_flattened_data()) if hasattr(im, "get_flattened_data") else list(im.getdata())
     n = len(px)
     sats, ys, lm_diffs, s_vals = [], [], [], []
-    hi_sat = 0
-    blue_band = 0
-    warm_band = 0
-    chromatic = 0
+    hi_sat = blue_band = warm_band = chromatic = 0
     for r8, g8, b8 in px:
         r, g, b = r8 / 255.0, g8 / 255.0, b8 / 255.0
         h, s, v = colorsys.rgb_to_hsv(r, g, b)
@@ -239,35 +494,36 @@ def _extract_video_frames(path: Path, stream: dict[str, Any] | None = None, max_
             )
         else:
             vf = "fps=2,scale=160:160"
-        cmd = [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-i",
-            str(path),
-            "-vf",
-            vf,
-            "-frames:v",
-            str(max_frames),
-            out_pat,
-        ]
+        cmd = ["ffmpeg", "-v", "error", "-i", str(path), "-vf", vf, "-frames:v", str(max_frames), out_pat]
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
-            raise RuntimeError(f"ffmpeg frame extract failed: {res.stderr.strip()}")
-        frames = sorted(Path(tmp).glob("frame_*.png"))
-        return [Image.open(fp).copy() for fp in frames]
+            raise ChromaError(
+                "execution_failure",
+                "execution_failure",
+                f"ffmpeg frame extraction failed: {res.stderr.strip()}",
+                "Verify the video bitstream is decodable with ffmpeg.",
+                details={"path": str(path)},
+            )
+        return [Image.open(fp).copy() for fp in sorted(Path(tmp).glob("frame_*.png"))]
 
 
-def audit_media(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
-    is_image = path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+def audit_media_evidence(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
+    art = sniff_artifact(path)
+    is_image = art["media_kind"] == "image"
     stream: dict[str, Any] | None = None
     if is_image:
         frames = [Image.open(path)]
     else:
-        stream = probe_video(path)
+        stream = _ffprobe_stream(path)
         frames = _extract_video_frames(path, stream=stream)
         if not frames:
-            raise RuntimeError(f"no frames decoded from {path}")
+            raise ChromaError(
+                "execution_failure",
+                "execution_failure",
+                f"No decodable frames found in {path}.",
+                "Re-encode or verify video stream integrity.",
+                details=art,
+            )
 
     per_frame = [_analyze_image(im) for im in frames]
     mean_motion = 0.0
@@ -279,7 +535,7 @@ def audit_media(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
         mean_motion = round(sum(diffs) / len(diffs), 4)
 
     n = len(per_frame)
-    metrics = {
+    metrics: dict[str, Any] = {
         "frames_sampled": n,
         "mean_sat": round(sum(f["mean_sat"] for f in per_frame) / n, 4),
         "hi_sat_pct": round(sum(f["hi_sat_pct"] for f in per_frame) / n, 2),
@@ -294,7 +550,6 @@ def audit_media(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
     if stream is not None:
         metrics["stream"] = stream
 
-    # Evaluate predicates aligned with rules.fol
     sat_share_ok = metrics["hi_sat_pct"] >= 50.0
     midtone_fill_ok = metrics["mean_Y"] >= 0.05 and metrics["p95_Y"] >= 0.25
     has_lm_contrast = metrics["lm_span_p5_p95"] >= 0.08
@@ -303,10 +558,8 @@ def audit_media(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
 
     static_still = is_image or metrics["mean_frame_diff"] < 0.015
     optical_flow = not static_still
-    temporal_cadence_ok = optical_flow
-    transient_drive = optical_flow and temporal_cadence_ok
+    transient_drive = optical_flow
 
-    # C5 / C6: pure unmodulated blue flood (>90% melanopic blue, <2% warm opposition, minimal motion)
     continuous_unmodulated_blue = (
         metrics["melanopic_hue_pct"] >= 90.0
         and metrics["warm_hue_pct"] < 2.0
@@ -331,15 +584,10 @@ def audit_media(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
             and hlg_vui_tagged
         )
     else:
-        hlg_vui_tagged = False
-        highlight_expanded = False
-        linear_bt2020 = False
-        true_hlg_signal = False
-        h264_8bit_hlg = False
+        hlg_vui_tagged = highlight_expanded = linear_bt2020 = true_hlg_signal = h264_8bit_hlg = False
 
     if sdr_sibling is None and not is_image:
-        auto_sdr = path.with_suffix(".sdr.mp4")
-        has_sdr_sibling = auto_sdr.exists()
+        has_sdr_sibling = path.with_suffix(".sdr.mp4").exists()
     elif sdr_sibling is not None:
         has_sdr_sibling = sdr_sibling.exists()
     else:
@@ -367,8 +615,7 @@ def audit_media(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
     if not has_sdr_sibling:
         refusal_codes.append("C8_MISSING_SDR_SIBLING")
 
-    return {
-        "path": str(path),
+    nr: dict[str, Any] = {
         "verdict": "PASS" if audit_pass else "REFUSE",
         "refusal_codes": refusal_codes,
         "metrics": metrics,
@@ -392,52 +639,85 @@ def audit_media(path: Path, sdr_sibling: Path | None = None) -> dict[str, Any]:
             "audit_pass": audit_pass,
         },
     }
+    if not audit_pass:
+        nr["error_contract"] = make_refusal_contract(refusal_codes, str(path))
+
+    return build_evidence(
+        operation="audit",
+        authority="static-pixel-and-vui",
+        artifact=art,
+        normalized_result=nr,
+        epistemic={
+            "observed": [
+                f"sampled {n} frame(s) from {art['container_magic']}",
+                f"hi_sat_pct={metrics['hi_sat_pct']}%",
+                f"mean_frame_diff={metrics['mean_frame_diff']}",
+            ],
+            "derived": [
+                f"HPE-LMS lm_span_p5_p95={metrics['lm_span_p5_p95']}",
+                f"verdict={nr['verdict']}",
+            ],
+            "inferred": [
+                "Subcortical relay drive (LGN/pulvinar/SC-striatum) is inferred from colorimetric/motion predicates in TECHNIQUE.md."
+            ],
+            "unknown": [
+                "Live OLED/XDR display nit output is not observed statically (E1).",
+                "Live X X-Qaptuur server transcode preservation is unverified without a post-upload capture.",
+                "Direct human striatal PET/fMRI firing is not measured by pixel auditing.",
+            ],
+        },
+        limitations=[
+            "Static sampling at 2 fps (up to 8 frames, 160x160 downscale); fast sub-500ms flashes may be missed."
+        ],
+        unknowns=[
+            "live_display_luminance_unobserved",
+            "live_x_qaptuur_transcode_unobserved",
+        ],
+    )
 
 
-def grade_video(
+def grade_video_evidence(
     src: Path,
     dst: Path,
     target: str = "x-hlg",
     sat: float = 1.15,
     highlight_gamma: float = 1.10,
 ) -> dict[str, Any]:
+    src_art = sniff_artifact(src)
+    if src_art["media_kind"] != "video":
+        raise ChromaError(
+            "unsupported_target",
+            "unsupported_target",
+            f"grade requires a video input, got {src_art['container_magic']}.",
+            "Animate the still frame into a moving clip before grading (C4).",
+            details=src_art,
+        )
     dst.parent.mkdir(parents=True, exist_ok=True)
     sdr_dst = dst.with_suffix(".sdr.mp4")
 
-    # 1. Always render clean BT.709 SDR sibling (C8)
     sdr_vf = f"eq=saturation={sat:.3f}:gamma={highlight_gamma:.3f},format=yuv420p"
     sdr_cmd = [
-        "ffmpeg",
-        "-y",
-        "-v",
-        "error",
-        "-i",
-        str(src),
-        "-vf",
-        sdr_vf,
-        "-c:v",
-        "libx264",
-        "-profile:v",
-        "high",
-        "-crf",
-        "18",
-        "-color_primaries",
-        "bt709",
-        "-color_trc",
-        "bt709",
-        "-colorspace",
-        "bt709",
-        "-movflags",
-        "+faststart",
-        str(sdr_dst if target != "sdr" else dst),
+        "ffmpeg", "-y", "-v", "error", "-i", str(src), "-vf", sdr_vf,
+        "-c:v", "libx264", "-profile:v", "high", "-crf", "18",
+        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+        "-movflags", "+faststart", str(sdr_dst if target != "sdr" else dst),
     ]
     res = subprocess.run(sdr_cmd, capture_output=True, text=True)
     if res.returncode != 0:
-        raise RuntimeError(f"SDR encode failed: {res.stderr.strip()}")
-    if target == "sdr":
-        return {"output": str(dst), "target": "sdr", "stream": probe_video(dst)}
+        raise ChromaError("execution_failure", "execution_failure", f"SDR encode failed: {res.stderr.strip()}", "Check ffmpeg libx264 support.")
 
-    # 2. Real linear-light BT.709 (ITU-R BT.2408 203-nit ref white) -> BT.2020 -> HLG (1000-nit)
+    if target == "sdr":
+        out_art = sniff_artifact(dst)
+        return build_evidence(
+            operation="grade",
+            authority="synthetic-grade",
+            artifact=out_art,
+            normalized_result={"target": "sdr", "output": str(dst), "stream": _ffprobe_stream(dst), "source_sha256": src_art["artifact_sha256"]},
+            epistemic={"observed": ["encoded BT.709 SDR stream"], "derived": [], "inferred": [], "unknown": ["Live playback appearance is unobserved."]},
+            limitations=["SDR-only grade; no HLG highlight headroom."],
+            unknowns=["live_display_luminance_unobserved"],
+        )
+
     hdr_vf = (
         f"eq=saturation={sat:.3f}:gamma={highlight_gamma:.3f},"
         "format=gbrpf32le,"
@@ -446,90 +726,265 @@ def grade_video(
         "zscale=pin=2020:tin=arib-std-b67:min=gbr:rin=full:m=2020_ncl:r=tv"
     )
     if target == "x-hlg":
-        # X-Qaptuur requires 8-bit H.264 High with BT.2020/HLG VUI written in bitstream
         cmd = [
-            "ffmpeg",
-            "-y",
-            "-v",
-            "error",
-            "-i",
-            str(src),
-            "-vf",
-            hdr_vf + ",format=yuv420p,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
-            "-c:v",
-            "libx264",
-            "-profile:v",
-            "high",
-            "-crf",
-            "17",
-            "-pix_fmt",
-            "yuv420p",
-            "-x264-params",
-            "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
-            "-color_primaries",
-            "bt2020",
-            "-color_trc",
-            "arib-std-b67",
-            "-colorspace",
-            "bt2020nc",
-            "-movflags",
-            "+faststart",
-            str(dst),
+            "ffmpeg", "-y", "-v", "error", "-i", str(src),
+            "-vf", hdr_vf + ",format=yuv420p,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
+            "-c:v", "libx264", "-profile:v", "high", "-crf", "17", "-pix_fmt", "yuv420p",
+            "-x264-params", "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
+            "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc",
+            "-movflags", "+faststart", str(dst),
         ]
     elif target == "hevc-hlg":
         cmd = [
-            "ffmpeg",
-            "-y",
-            "-v",
-            "error",
-            "-i",
-            str(src),
-            "-vf",
-            hdr_vf + ",format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
-            "-c:v",
-            "libx265",
-            "-tag:v",
-            "hvc1",
-            "-crf",
-            "18",
-            "-pix_fmt",
-            "yuv420p10le",
-            "-x265-params",
-            "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
-            "-color_primaries",
-            "bt2020",
-            "-color_trc",
-            "arib-std-b67",
-            "-colorspace",
-            "bt2020nc",
-            "-movflags",
-            "+faststart",
-            str(dst),
+            "ffmpeg", "-y", "-v", "error", "-i", str(src),
+            "-vf", hdr_vf + ",format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc",
+            "-c:v", "libx265", "-tag:v", "hvc1", "-crf", "18", "-pix_fmt", "yuv420p10le",
+            "-x265-params", "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
+            "-color_primaries", "bt2020", "-color_trc", "arib-std-b67", "-colorspace", "bt2020nc",
+            "-movflags", "+faststart", str(dst),
         ]
     else:
-        raise ValueError(f"unknown target: {target}")
+        raise ChromaError("invalid_input", "invalid_input", f"Unknown target: {target}", "Use x-hlg, hevc-hlg, or sdr.")
 
     res2 = subprocess.run(cmd, capture_output=True, text=True)
     if res2.returncode != 0:
-        raise RuntimeError(f"HDR encode failed: {res2.stderr.strip()}")
+        raise ChromaError("execution_failure", "execution_failure", f"HDR encode failed: {res2.stderr.strip()}", "Check ffmpeg zscale/libx264/libx265 build.")
+
+    out_art = sniff_artifact(dst)
+    out_stream = _ffprobe_stream(dst)
+    sdr_stream = _ffprobe_stream(sdr_dst)
+    return build_evidence(
+        operation="grade",
+        authority="synthetic-grade",
+        artifact=out_art,
+        normalized_result={
+            "target": target,
+            "output": str(dst),
+            "sdr_sibling": str(sdr_dst),
+            "source_sha256": src_art["artifact_sha256"],
+            "stream": out_stream,
+            "sdr_stream": sdr_stream,
+        },
+        epistemic={
+            "observed": [
+                f"encoded {target} ({out_stream.get('codec_name')}, {out_stream.get('pix_fmt')})",
+                f"vui={out_stream.get('color_primaries')}/{out_stream.get('color_transfer')}/{out_stream.get('color_space')}",
+                f"wrote SDR sibling {sdr_dst}",
+            ],
+            "derived": ["ITU-R BT.2408 203-nit linear-light transform to 1000-nit BT.2020 HLG"],
+            "inferred": [],
+            "unknown": [
+                "Live X X-Qaptuur preservation requires uploading and re-probing the transcoded X asset (E1)."
+            ],
+        },
+        limitations=["Local encode verification only; platform server transcode not executed."],
+        unknowns=["live_x_qaptuur_transcode_unobserved"],
+    )
+
+
+# ---------- REA Evidence Comparison ----------
+def compare_evidence_records(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+    verify_evidence_record(left, "left")
+    verify_evidence_record(right, "right")
+    lm = left.get("normalized_result", {}).get("metrics", {})
+    rm = right.get("normalized_result", {}).get("metrics", {})
+    deltas = {}
+    for k in ("mean_sat", "hi_sat_pct", "mean_Y", "p95_Y", "lm_span_p5_p95", "mean_S", "mean_frame_diff"):
+        if k in lm and k in rm:
+            deltas[k] = round(rm[k] - lm[k], 4)
+    lp = left.get("normalized_result", {}).get("predicates", {})
+    rp = right.get("normalized_result", {}).get("predicates", {})
+    gained = sorted(k for k in rp if rp.get(k) is True and lp.get(k) is not True)
+    lost = sorted(k for k in lp if lp.get(k) is True and rp.get(k) is not True)
+    return build_evidence(
+        operation="compare",
+        authority="evidence-comparison",
+        artifact=None,
+        source_evidence_ids=[left["evidence_id"], right["evidence_id"]],
+        normalized_result={
+            "left_evidence_id": left["evidence_id"],
+            "right_evidence_id": right["evidence_id"],
+            "left_sha256": (left.get("artifact") or {}).get("artifact_sha256"),
+            "right_sha256": (right.get("artifact") or {}).get("artifact_sha256"),
+            "left_verdict": left.get("normalized_result", {}).get("verdict"),
+            "right_verdict": right.get("normalized_result", {}).get("verdict"),
+            "metric_deltas_right_minus_left": deltas,
+            "predicates_gained": gained,
+            "predicates_lost": lost,
+        },
+        epistemic={
+            "observed": [f"authenticated {left['evidence_id']} and {right['evidence_id']}"],
+            "derived": [f"computed {len(deltas)} metric deltas and predicate transitions"],
+            "inferred": [],
+            "unknown": sorted(set(left.get("unknowns", []) + right.get("unknowns", []))),
+        },
+        limitations=["Comparison preserves source authorities and never upgrades static evidence to runtime."],
+        unknowns=sorted(set(left.get("unknowns", []) + right.get("unknowns", []))),
+    )
+
+
+# ---------- REA Reconstruction Obligation Ledger (E2, E3) ----------
+DEFAULT_OBLIGATIONS = (
+    {
+        "obligation_id": "chroma.signal.hlg-bt2020",
+        "obligation_version": 1,
+        "title": "Linear-light BT.2020 HLG VUI encoding and rejection of tag-only / non-HDR inputs",
+        "required_authority": "static-pixel-and-vui",
+        "required_case_kinds": ["positive", "negative", "malformed"],
+    },
+    {
+        "obligation_id": "chroma.signal.sdr-sibling",
+        "obligation_version": 1,
+        "title": "Mandatory BT.709 SDR sibling alongside every HLG master (C8)",
+        "required_authority": "static-pixel-and-vui",
+        "required_case_kinds": ["positive", "negative"],
+    },
+    {
+        "obligation_id": "chroma.color.opponent-and-adaptation",
+        "obligation_version": 1,
+        "title": "L-M cone-opponent contrast and melanopsin solid-blue refusal (C1, C5, C6)",
+        "required_authority": "static-pixel-and-vui",
+        "required_case_kinds": ["positive", "negative"],
+    },
+    {
+        "obligation_id": "chroma.motion.optical-flow",
+        "obligation_version": 1,
+        "title": "Continuous kinetic motion required; static stills refused (C3, C4)",
+        "required_authority": "static-pixel-and-vui",
+        "required_case_kinds": ["positive", "negative"],
+    },
+    {
+        "obligation_id": "chroma.platform.x-qaptuur-live",
+        "obligation_version": 1,
+        "title": "Live X-Qaptuur server preservation of 8-bit H.264 HLG post-upload (E1)",
+        "required_authority": "runtime-platform-transcode",
+        "required_case_kinds": ["positive"],
+    },
+)
+
+
+def build_obligation_ledger(bundle: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(bundle, dict) or bundle.get("evidence_format") != EVIDENCE_FORMAT:
+        raise ChromaError(
+            "invalid_input",
+            "invalid_input",
+            f"Bundle must declare evidence_format={EVIDENCE_FORMAT}.",
+            "Provide a JSON bundle with evidence_format=2, records=[], and cases=[].",
+        )
+    records = bundle.get("records", [])
+    cases = bundle.get("cases", [])
+    current_owner = owner_sha256()
+
+    index: dict[str, dict[str, Any]] = {}
+    for i, rec in enumerate(records):
+        verify_evidence_record(rec, label=f"records[{i}]")
+        index[rec["evidence_id"]] = rec
+
+    if not records and not cases:
+        return {
+            "schema": "ChromaReconstructionObligationLedger",
+            "schema_version": 1,
+            "owner_sha256": current_owner,
+            "overall_status": "unknown",
+            "obligations": [
+                {
+                    **o,
+                    "status": "unknown",
+                    "open_reasons": ["missing_source_evidence"],
+                    "bound_evidence_ids": [],
+                }
+                for o in DEFAULT_OBLIGATIONS
+            ],
+        }
+
+    out_obligations = []
+    for o in DEFAULT_OBLIGATIONS:
+        oid = o["obligation_id"]
+        matching = [c for c in cases if c.get("obligation_id") == oid]
+        reasons = []
+        bound_ids = []
+        covered_kinds = set()
+
+        for c in matching:
+            ev_id = c.get("evidence_id")
+            kind = c.get("case_kind")
+            if ev_id not in index:
+                reasons.append(f"unreferenced_evidence_id:{ev_id}")
+                continue
+            rec = index[ev_id]
+            if rec.get("owner_sha256") != current_owner:
+                reasons.append(f"stale_owner_digest:{ev_id}")
+                continue
+            if rec.get("authority") != o["required_authority"] and not (
+                kind == "malformed" and rec.get("authority") == "error-contract-malformed"
+            ):
+                reasons.append(
+                    f"insufficient_authority:{ev_id}:{rec.get('authority')}<{o['required_authority']}"
+                )
+                continue
+            if c.get("passed") is not True:
+                reasons.append(f"failed_case:{kind}:{ev_id}")
+                continue
+            covered_kinds.add(kind)
+            bound_ids.append(ev_id)
+
+        missing_kinds = [k for k in o["required_case_kinds"] if k not in covered_kinds]
+        for mk in missing_kinds:
+            reasons.append(f"missing_case_kind:{mk}")
+
+        if not matching:
+            status = "open"
+        elif reasons:
+            status = "failed" if any(r.startswith("failed_case:") for r in reasons) else "open"
+        else:
+            status = "closed"
+
+        out_obligations.append(
+            {
+                **o,
+                "status": status,
+                "open_reasons": reasons,
+                "bound_evidence_ids": sorted(set(bound_ids)),
+            }
+        )
+
+    statuses = {x["status"] for x in out_obligations}
+    overall = "closed" if statuses == {"closed"} else ("failed" if "failed" in statuses else "open")
     return {
-        "output": str(dst),
-        "sdr_sibling": str(sdr_dst),
-        "target": target,
-        "stream": probe_video(dst),
-        "sdr_stream": probe_video(sdr_dst),
+        "schema": "ChromaReconstructionObligationLedger",
+        "schema_version": 1,
+        "owner_sha256": current_owner,
+        "overall_status": overall,
+        "closed_count": sum(1 for x in out_obligations if x["status"] == "closed"),
+        "open_count": sum(1 for x in out_obligations if x["status"] != "closed"),
+        "obligations": out_obligations,
     }
 
 
+def _emit(rec: dict[str, Any], detail: str = "complete", evidence_output: Path | None = None) -> None:
+    if evidence_output is not None:
+        evidence_output.parent.mkdir(parents=True, exist_ok=True)
+        evidence_output.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
+    out = project_summary(rec) if detail == "summary" else rec
+    print(json.dumps(out, indent=2))
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="chroma", description="Color-theoretic reel engram CLI")
+    parser = argparse.ArgumentParser(prog="chroma", description="REA-framed color-theoretic reel engram CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("palette", help="Print first-principles sRGB / HPE-LMS color codes")
 
+    p_probe = sub.add_parser("probe", help="Inspect container magic and VUI color tags")
+    p_probe.add_argument("path", type=Path)
+    p_probe.add_argument("--detail", choices=["summary", "complete"], default="complete")
+    p_probe.add_argument("--evidence-output", type=Path, default=None)
+
     p_audit = sub.add_parser("audit", help="Audit an image or video against rules.fol")
     p_audit.add_argument("path", type=Path)
     p_audit.add_argument("--sdr-sibling", type=Path, default=None)
+    p_audit.add_argument("--detail", choices=["summary", "complete"], default="complete")
+    p_audit.add_argument("--evidence-output", type=Path, default=None)
 
     p_grade = sub.add_parser("grade", help="Grade SDR video to linear-light BT.2020 HLG + SDR sibling")
     p_grade.add_argument("src", type=Path)
@@ -537,26 +992,51 @@ def main(argv: list[str] | None = None) -> int:
     p_grade.add_argument("--target", choices=["x-hlg", "hevc-hlg", "sdr"], default="x-hlg")
     p_grade.add_argument("--sat", type=float, default=1.15)
     p_grade.add_argument("--highlight-gamma", type=float, default=1.10)
+    p_grade.add_argument("--detail", choices=["summary", "complete"], default="complete")
+    p_grade.add_argument("--evidence-output", type=Path, default=None)
 
-    p_probe = sub.add_parser("probe", help="Inspect video color bitstream tags via ffprobe")
-    p_probe.add_argument("path", type=Path)
+    p_cmp = sub.add_parser("compare", help="Compare two saved authenticated Evidence JSON files")
+    p_cmp.add_argument("left", type=Path)
+    p_cmp.add_argument("right", type=Path)
+    p_cmp.add_argument("--evidence-output", type=Path, default=None)
+
+    p_led = sub.add_parser("build-ledger", help="Build a conservative Reconstruction Obligation Ledger")
+    p_led.add_argument("bundle", type=Path)
 
     args = parser.parse_args(argv)
-    if args.cmd == "palette":
-        print(json.dumps(compute_palette(), indent=2))
-        return 0
-    if args.cmd == "probe":
-        print(json.dumps(probe_video(args.path), indent=2))
-        return 0
-    if args.cmd == "audit":
-        out = audit_media(args.path, sdr_sibling=args.sdr_sibling)
-        print(json.dumps(out, indent=2))
-        return 0 if out["verdict"] == "PASS" else 2
-    if args.cmd == "grade":
-        out = grade_video(args.src, args.dst, target=args.target, sat=args.sat, highlight_gamma=args.highlight_gamma)
-        print(json.dumps(out, indent=2))
-        return 0
-    return 1
+    try:
+        if args.cmd == "palette":
+            print(json.dumps(compute_palette(), indent=2))
+            return 0
+        if args.cmd == "probe":
+            ev = probe_video_evidence(args.path)
+            _emit(ev, detail=args.detail, evidence_output=args.evidence_output)
+            return 0
+        if args.cmd == "audit":
+            ev = audit_media_evidence(args.path, sdr_sibling=args.sdr_sibling)
+            _emit(ev, detail=args.detail, evidence_output=args.evidence_output)
+            return 0 if ev["normalized_result"]["verdict"] == "PASS" else 2
+        if args.cmd == "grade":
+            ev = grade_video_evidence(
+                args.src, args.dst, target=args.target, sat=args.sat, highlight_gamma=args.highlight_gamma
+            )
+            _emit(ev, detail=args.detail, evidence_output=args.evidence_output)
+            return 0
+        if args.cmd == "compare":
+            left = json.loads(args.left.read_text(encoding="utf-8"))
+            right = json.loads(args.right.read_text(encoding="utf-8"))
+            ev = compare_evidence_records(left, right)
+            _emit(ev, detail="complete", evidence_output=args.evidence_output)
+            return 0
+        if args.cmd == "build-ledger":
+            bundle = json.loads(args.bundle.read_text(encoding="utf-8"))
+            ledger = build_obligation_ledger(bundle)
+            print(json.dumps(ledger, indent=2))
+            return 0
+        return 1
+    except ChromaError as e:
+        print(json.dumps(e.payload, indent=2))
+        return 1
 
 
 if __name__ == "__main__":
