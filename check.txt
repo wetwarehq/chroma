@@ -1,0 +1,81 @@
+ok   line 8 has the form `ID @home : formula`
+ok   line 9 has the form `ID @home : formula`
+ok   line 10 has the form `ID @home : formula`
+ok   line 11 has the form `ID @home : formula`
+ok   line 12 has the form `ID @home : formula`
+ok   line 13 has the form `ID @home : formula`
+ok   line 16 has the form `ID @home : formula`
+ok   line 17 has the form `ID @home : formula`
+ok   line 18 has the form `ID @home : formula`
+ok   line 19 has the form `ID @home : formula`
+ok   line 20 has the form `ID @home : formula`
+ok   line 21 has the form `ID @home : formula`
+ok   line 22 has the form `ID @home : formula`
+ok   line 23 has the form `ID @home : formula`
+ok   line 24 has the form `ID @home : formula`
+ok   line 25 has the form `ID @home : formula`
+ok   line 26 has the form `ID @home : formula`
+
+## 1. Parse (17 formulas)
+ok   D.opponent parses and is closed
+ok   D.opponent is the only line with this ID
+ok   D.chroma_sat parses and is closed
+ok   D.chroma_sat is the only line with this ID
+ok   D.hdr_signal parses and is closed
+ok   D.hdr_signal is the only line with this ID
+ok   D.x_delivery parses and is closed
+ok   D.x_delivery is the only line with this ID
+ok   D.kinetic parses and is closed
+ok   D.kinetic is the only line with this ID
+ok   D.subcort parses and is closed
+ok   D.subcort is the only line with this ID
+ok   C1 parses and is closed
+ok   C1 is the only line with this ID
+ok   C2 parses and is closed
+ok   C2 is the only line with this ID
+ok   C3 parses and is closed
+ok   C3 is the only line with this ID
+ok   C4 parses and is closed
+ok   C4 is the only line with this ID
+ok   C5 parses and is closed
+ok   C5 is the only line with this ID
+ok   C6 parses and is closed
+ok   C6 is the only line with this ID
+ok   C7 parses and is closed
+ok   C7 is the only line with this ID
+ok   C8 parses and is closed
+ok   C8 is the only line with this ID
+ok   C9 parses and is closed
+ok   C9 is the only line with this ID
+ok   C10 parses and is closed
+ok   C10 is the only line with this ID
+ok   C11 parses and is closed
+ok   C11 is the only line with this ID
+
+## 2. Duplicates (same canonical form)
+ok   zero duplicate formulas
+
+## 3. Tautologies (proved by the definitions alone)
+ok   zero tautologies
+
+## 4. Redundancies (proved by the definitions and standing rules, last first)
+ok   zero redundant rules
+
+## 5. What stands
+ok   definitions + 11 standing rules are consistent
+ok   non-vacuous: a reel satisfying audit_pass & outshines_x_feed exists
+ok   soundness: static_still(r) entails refused(r)
+ok   soundness: tag_only_hdr(v) entails ~true_hlg_signal(v)
+keep C1 @TECHNIQUE.md
+keep C2 @TECHNIQUE.md
+keep C3 @TECHNIQUE.md
+keep C4 @TECHNIQUE.md
+keep C5 @TECHNIQUE.md
+keep C6 @TECHNIQUE.md
+keep C7 @SKILL.md
+keep C8 @SKILL.md
+keep C9 @SKILL.md
+keep C10 @scripts/chroma.py
+keep C11 @scripts/chroma.py
+
+11 rules: 0 tautologies, 0 redundant, 11 stand

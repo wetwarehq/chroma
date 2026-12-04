@@ -1,0 +1,26 @@
+# First-Order Logic specification of the `chroma` engram
+# Technique: Dopamine Amplification of Reels Using Color Theory (distilled from @hi_personality)
+# Grammar: janeway fol (`quantifier < <-> < -> < | < & < ~ < atom`), one closed formula per line.
+#   D.*   definitions: vocabulary true by meaning, not rules.
+#   C*    standing technique rules; each has one home and must be neither tautological nor redundant.
+
+# ---------- definitions ----------
+D.opponent   @chroma : forall r. opponent_palette(r) <-> (has_lm_contrast(r) & has_melanopic_band(r))
+D.chroma_sat @chroma : forall r. hyper_chromatic(r) <-> (sat_share_ok(r) & midtone_fill_ok(r))
+D.hdr_signal @chroma : forall v. true_hlg_signal(v) <-> (linear_bt2020(v) & highlight_expanded(v) & hlg_vui_tagged(v))
+D.x_delivery @chroma : forall v. outshines_x_feed(v) <-> (x_qaptuur_account(v) & h264_8bit_hlg(v) & no_data_saver(v) & true_hlg_signal(v))
+D.kinetic    @chroma : forall r. transient_drive(r) <-> (optical_flow(r) & temporal_cadence_ok(r))
+D.subcort    @chroma : forall r. max_striato_thalamic(r) <-> (lgn_parvo_driven(r) & pulvinar_driven(r) & sc_striatal_driven(r) & avoids_adaptation(r))
+
+# ---------- standing rules ----------
+C1  @TECHNIQUE.md     : forall r. (has_lm_contrast(r) & midtone_fill_ok(r)) -> lgn_parvo_driven(r)
+C2  @TECHNIQUE.md     : forall r. (has_melanopic_band(r) & true_hlg_signal(r)) -> pulvinar_driven(r)
+C3  @TECHNIQUE.md     : forall r. (transient_drive(r) & hyper_chromatic(r)) -> sc_striatal_driven(r)
+C4  @TECHNIQUE.md     : forall r. static_still(r) -> ~sc_striatal_driven(r)
+C5  @TECHNIQUE.md     : forall r. continuous_unmodulated_blue(r) -> ~avoids_adaptation(r)
+C6  @TECHNIQUE.md     : forall r. (opponent_alternating(r) & ~continuous_unmodulated_blue(r)) -> avoids_adaptation(r)
+C7  @SKILL.md         : forall v. tag_only_hdr(v) -> ~linear_bt2020(v)
+C8  @SKILL.md         : forall v. true_hlg_signal(v) -> has_sdr_sibling(v)
+C9  @SKILL.md         : forall v. (hevc_codec(v) | dolby_vision(v)) -> ~h264_8bit_hlg(v)
+C10 @scripts/chroma.py: forall r. audit_pass(r) <-> (max_striato_thalamic(r) & has_sdr_sibling(r))
+C11 @scripts/chroma.py: forall r. refused(r) <-> ~audit_pass(r)
